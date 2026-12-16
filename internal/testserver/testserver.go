@@ -110,6 +110,34 @@ func SilentTLS(t *testing.T) int {
 	return port
 }
 
+// SlowTLS is a TLS server that takes delay to finish the handshake - the
+// "issuing a certificate on the first connection" fixture. It returns the port.
+func SlowTLS(t *testing.T, delay time.Duration) int {
+	t.Helper()
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("slow tls server: listen: %v", err)
+	}
+
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func(c net.Conn) {
+				defer c.Close()
+				time.Sleep(delay)
+				_ = tls.Server(c, &tls.Config{Certificates: []tls.Certificate{selfSigned()}}).Handshake()
+			}(conn)
+		}
+	}()
+
+	t.Cleanup(func() { _ = ln.Close() })
+	return port(ln.Addr())
+}
+
 // SSHServerPlain answers the version exchange over plain TCP, then reads lines
 // until it sees BYE. extra is written with the version string in one write, like
 // OpenSSH's glued KEXINIT. It returns the port.

@@ -727,23 +727,21 @@ func TestIPv6LocalAddress(t *testing.T) {
 	}
 }
 
-// 0 means 3x the connect, floored at 150ms; an explicit timeout wins.
+// 0 means the generous auto budget - a first connection can wait on ACME
+// issuance; an explicit timeout wins, and nonsense falls back to auto.
 func TestHandshakeDeadline(t *testing.T) {
 	cases := []struct {
 		tlsTimeout time.Duration
-		connect    time.Duration
 		want       time.Duration
 	}{
-		{0, time.Millisecond, minHandshakeDeadline},                   // auto, floored
-		{0, 100 * time.Millisecond, 300 * time.Millisecond},           // auto, 3x the connect
-		{300 * time.Millisecond, time.Second, 300 * time.Millisecond}, // explicit wins
-		{-1, time.Second, 3 * time.Second},                            // nonsense falls back
+		{0, autoHandshakeDeadline},                       // auto
+		{300 * time.Millisecond, 300 * time.Millisecond}, // explicit wins
+		{-1, autoHandshakeDeadline},                      // nonsense falls back
 	}
 	for _, c := range cases {
 		tun := &Tunnel{TLSTimeout: c.tlsTimeout}
-		if got := tun.handshakeDeadline(c.connect); got != c.want {
-			t.Errorf("handshakeDeadline(timeout %s, connect %s): got %s, want %s",
-				c.tlsTimeout, c.connect, got, c.want)
+		if got := tun.handshakeDeadline(); got != c.want {
+			t.Errorf("handshakeDeadline(timeout %s): got %s, want %s", c.tlsTimeout, got, c.want)
 		}
 	}
 }
@@ -754,7 +752,6 @@ func TestDialHonorsTLSDeadline(t *testing.T) {
 	defer shutDownDead()
 
 	for _, tun := range []*Tunnel{
-		{RemoteAddress: deadHost, RemotePort: deadPort, ServerName: "localhost"},                                     // auto: the 150ms floor
 		{RemoteAddress: deadHost, RemotePort: deadPort, ServerName: "localhost", TLSTimeout: 100 * time.Millisecond}, // explicit
 	} {
 		start := time.Now()
@@ -772,6 +769,22 @@ func TestDialHonorsTLSDeadline(t *testing.T) {
 			t.Errorf("dial: took %s, want well under the %s connect default", elapsed, defaultTCPDeadline)
 		}
 	}
+}
+
+// A first connection to an ACME-enabled host waits while the certificate is
+// issued: a slow handshake is expected, so the generous auto budget carries a
+// server that takes seconds to answer, however fast the connect was.
+func TestDialWaitsOutSlowHandshake(t *testing.T) {
+	port := testserver.SlowTLS(t, time.Second)
+
+	tun := &Tunnel{RemoteAddress: "127.0.0.1", RemotePort: port, ServerName: "localhost", InsecureSkipVerify: true}
+	start := time.Now()
+	conn, err := tun.dial(context.Background(), nil)
+	elapsed := time.Since(start)
+	if err != nil {
+		t.Fatalf("dial after %s: %v", elapsed, err)
+	}
+	_ = conn.Close()
 }
 
 func TestDialHandshakeFailed(t *testing.T) {

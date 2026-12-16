@@ -355,6 +355,9 @@ func TestProbeRefusesSilentPeers(t *testing.T) {
 
 	tun := loopbackTunnel(tlsPort, sshPort)
 	tun.TCPTimeout = 100 * time.Millisecond
+	// The auto handshake budget is generous for ACME issuance; a test that the
+	// silent peer is refused quickly sets its own deadline.
+	tun.TLSTimeout = 100 * time.Millisecond
 
 	start := time.Now()
 	_, err := tun.probeSSH(context.Background(), "SSH-2.0-client", io.Discard, false, false)

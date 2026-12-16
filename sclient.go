@@ -61,9 +61,13 @@ func (t *Tunnel) tlsConfig(protos []string) *tls.Config {
 }
 
 const (
-	defaultTCPDeadline   = 5 * time.Second
-	minHandshakeDeadline = 150 * time.Millisecond
-	handshakeMultiplier  = 3
+	defaultTCPDeadline = 5 * time.Second
+	// autoHandshakeDeadline is the handshake budget when --tls-timeout is not
+	// set. It is generous on purpose: a first connection to an ACME-enabled
+	// host can wait ~45s while the certificate is issued, and that wait is
+	// expected, not a failure. The TCP connect and the SSH version string keep
+	// their tight budgets - only the handshake is allowed to be slow.
+	autoHandshakeDeadline = 60 * time.Second
 )
 
 var (
@@ -107,11 +111,15 @@ func elapsedText(d time.Duration) string {
 	return fmt.Sprintf("%dms", d.Round(time.Millisecond)/time.Millisecond)
 }
 
-func (t *Tunnel) handshakeDeadline(connect time.Duration) time.Duration {
+// handshakeDeadline is how long a connected remote may take to finish the TLS
+// handshake: an explicit TLSTimeout, else the generous auto budget. It is not
+// derived from the connect - a fast connect says nothing about a server that
+// is issuing a certificate.
+func (t *Tunnel) handshakeDeadline() time.Duration {
 	if t.TLSTimeout > 0 {
 		return t.TLSTimeout
 	}
-	return max(handshakeMultiplier*connect, minHandshakeDeadline)
+	return autoHandshakeDeadline
 }
 
 func (t *Tunnel) connectTimeout() time.Duration {
@@ -146,7 +154,7 @@ func (t *Tunnel) dial(ctx context.Context, protos []string) (*tls.Conn, error) {
 		return nil, dialError(errConnectTimeout, err, time.Since(start), connectCtx)
 	}
 
-	handshakeCtx, cancelHandshake := context.WithTimeout(ctx, t.handshakeDeadline(time.Since(start)))
+	handshakeCtx, cancelHandshake := context.WithTimeout(ctx, t.handshakeDeadline())
 	defer cancelHandshake()
 
 	remote, err := t.handshake(handshakeCtx, conn, protos)

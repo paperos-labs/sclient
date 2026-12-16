@@ -87,8 +87,9 @@ sclient [flags] <remote> <local>
   - `--stderr <path>` a file or device, ex `sclient.log`, `/dev/tty`, `/dev/null`
   - `--tcp-timeout <seconds>` seconds for the TCP connect, DNS included
     (0 = default, 5s)
-  - `--tls-timeout <seconds>` seconds for the TLS handshake, from the connect
-    (0 = auto, 3x connection time)
+  - `--tls-timeout <seconds>` seconds for the TLS handshake (0 = auto, 60s:
+    a first connection to an ACME-enabled host can wait while the certificate
+    is issued)
 - remote
   - a hostname or an IP
   - port is optional (default is 443)

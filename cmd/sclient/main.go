@@ -182,7 +182,7 @@ func main() {
 	fs.BoolVar(&cfg.silent, "silent", false, "less verbose output")
 	fs.StringVar(&cfg.stderrPath, "stderr", "", "where diagnostics go, ex sclient.log or /dev/null")
 	fs.Float64Var(&cfg.tcpTimeout, "tcp-timeout", 0, "seconds for the TCP connect, DNS included (0 = default, 5s)")
-	fs.Float64Var(&cfg.tlsTimeout, "tls-timeout", 0, "seconds for the TLS handshake (0 = auto, 3x the connect)")
+	fs.Float64Var(&cfg.tlsTimeout, "tls-timeout", 0, "seconds for the TLS handshake (0 = auto, 60s for first-connection ACME issuance)")
 	_ = fs.Bool("V", false, "print the version and exit")
 	_ = fs.Bool("version", false, "alias of -V")
 	fs.Usage = func() { usage(fs) }
