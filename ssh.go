@@ -135,7 +135,7 @@ func (t *Tunnel) probeSSH(ctx context.Context, clientVersionString string, stder
 	// caller's deadline if sooner. Each dial keeps its own deadline; the grace
 	// period only shortens this one.
 	connect := t.connectTimeout()
-	deadline := time.Now().Add(connect + t.handshakeDeadline(connect))
+	deadline := time.Now().Add(connect + t.handshakeDeadline())
 	if dl, ok := ctx.Deadline(); ok && dl.Before(deadline) {
 		deadline = dl
 	}
@@ -280,7 +280,7 @@ func (t *Tunnel) candidateTLS(sessionCtx context.Context, probeCtx context.Conte
 
 	// The handshake is off the probe deadline: the grace period that closes a
 	// blackholed port must not cut it short.
-	handshake, cancelHandshake := context.WithTimeout(sessionCtx, t.handshakeDeadline(time.Since(start)))
+	handshake, cancelHandshake := context.WithTimeout(sessionCtx, t.handshakeDeadline())
 	defer cancelHandshake()
 	go func() {
 		select {
